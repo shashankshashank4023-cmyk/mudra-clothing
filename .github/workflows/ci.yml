@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-verify:
+    name: Build & API Smoke Verification
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Check backend & serverless syntax
+        run: |
+          node --check server/index.js
+          node --check server/app.js
+          node --check server/db.js
+          node --check api/index.js
+
+      - name: Build production bundle (Vite)
+        run: npm run build
+
+      - name: Verify Express API & database bootstrap
+        run: |
+          node -e "import('./server/app.js').then(async ({ default: app }) => { const srv = app.listen(0, async () => { try { const port = srv.address().port; const health = await fetch('http://127.0.0.1:' + port + '/api/health').then(r => r.json()); const catalog = await fetch('http://127.0.0.1:' + port + '/api/products').then(r => r.json()); const methods = await fetch('http://127.0.0.1:' + port + '/api/payments/methods').then(r => r.json()); console.log('Health:', health.status, 'Products:', catalog.count, 'Payments:', methods.supportedMethods?.length); if (health.status !== 'online' || !catalog.count || !methods.supportedMethods?.length) process.exit(1); } finally { srv.close(); } }); })"
